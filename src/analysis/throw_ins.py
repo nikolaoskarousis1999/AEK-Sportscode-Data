@@ -30,6 +30,8 @@ BOX_ENTRY = "BOX ENTRY"
 SWITCH_PLAY = "SWITCH PLAY"
 WIN_SET_PLAY = "WIN SP (TI,FK,CK)"
 CROSS_DECOY_RUNS = "CROSS/DECOY RUNS"
+FINISHING = "FINISHING"
+FINISHING_ALIASES = ["FINISHING", "FINISHING OFF"]
 
 THROW_IN_ZONE_ORDER = [
     "DEF ZONE",
@@ -40,11 +42,12 @@ THROW_IN_ZONE_ORDER = [
 
 
 THROW_IN_GRAYSCALE = {
-    "Keep Possession": "#404040",
-    "Forward": "#656565",
+    "Keep Possession": "#2F2F2F",
+    "Forward": "#5A5A5A",
+    "Box Entry": "#8A8A8A",
     "Loss Possession": "#C8C8C8",
-    "Box Entry": "#A0A0A0",
-    "Win Set Play": "#FFFFFF",
+    "Win Set Play": "#B8B8B8",
+    "Finishing": "#F2F2F2",
 }
 
 
@@ -389,6 +392,14 @@ def calculate_throw_in_kpis(
         )
     )
 
+    finishing = (
+        count_events_with_any_value(
+            records,
+            "result",
+            FINISHING_ALIASES,
+        )
+    )
+
     (
         most_common_zone,
         zone_count,
@@ -456,6 +467,9 @@ def calculate_throw_in_kpis(
         "cross_decoy":
             cross_decoy,
 
+        "finishing":
+            finishing,
+
         "most_common_zone":
             most_common_zone,
 
@@ -504,6 +518,9 @@ def build_result_dataframe(
         result,
         count,
     ) in counts.items():
+        if _normalize_text(result) == "OTHER":
+            continue
+
         rows.append(
             {
                 "Result":
@@ -1043,6 +1060,14 @@ def build_effectiveness_dataframe(
             )
         )
 
+        finishing = (
+            count_events_with_any_value(
+                category_records,
+                "result",
+                FINISHING_ALIASES,
+            )
+        )
+
         fast = (
             count_events_with_value(
                 category_records,
@@ -1146,6 +1171,18 @@ def build_effectiveness_dataframe(
                         total,
                     ),
 
+                "Finishing %":
+                    calculate_rate(
+                        finishing,
+                        total,
+                    ),
+
+                "Finishing":
+                    format_rate(
+                        finishing,
+                        total,
+                    ),
+
                 "Fast %":
                     calculate_rate(
                         fast,
@@ -1166,6 +1203,26 @@ def build_effectiveness_dataframe(
 
     if df.empty:
         return df
+
+    if group_key == "throw_in_zone":
+        zone_order = {
+            zone: index
+            for index, zone in enumerate(THROW_IN_ZONE_ORDER)
+        }
+        df["_zone_order"] = (
+            df["Category"]
+            .map(zone_order)
+            .fillna(len(THROW_IN_ZONE_ORDER))
+        )
+        return (
+            df
+            .sort_values(
+                ["_zone_order", "Category"],
+                ascending=[True, True],
+            )
+            .drop(columns=["_zone_order"])
+            .reset_index(drop=True)
+        )
 
     return (
         df
@@ -1338,6 +1395,7 @@ def render_effectiveness_chart(
             "Keep %",
             "Box Entry %",
             "Win SP %",
+            "Finishing %",
         ]
     ].copy()
 
@@ -1351,6 +1409,7 @@ def render_effectiveness_chart(
                 "Keep %",
                 "Box Entry %",
                 "Win SP %",
+                "Finishing %",
             ],
             var_name="Metric",
             value_name="Percentage",
@@ -1373,6 +1432,9 @@ def render_effectiveness_chart(
 
                 "Win SP %":
                     "Win Set Play",
+
+                "Finishing %":
+                    "Finishing",
             }
         )
     )
@@ -1411,6 +1473,15 @@ def render_effectiveness_chart(
             )
         ] = row[
             "Win SP"
+        ]
+
+        display_lookup[
+            (
+                category,
+                "Finishing",
+            )
+        ] = row[
+            "Finishing"
         ]
 
     chart_long[
@@ -1497,6 +1568,11 @@ def render_effectiveness_chart(
                     "Win Set Play",
                     "Win SP",
                 ),
+                (
+                    "Finishing %",
+                    "Finishing",
+                    "Finishing",
+                ),
             ],
         )
 
@@ -1524,6 +1600,7 @@ def render_effectiveness_chart(
             "Forward",
             "Box Entry",
             "Win SP",
+            "Finishing",
             "Switch Play",
         ]
     ].copy()
@@ -1591,6 +1668,7 @@ def render_player_comparison(
             "Forward %",
             "Box Entry %",
             "Win SP %",
+            "Finishing %",
         ]
     ].copy()
 
@@ -1605,6 +1683,7 @@ def render_player_comparison(
                 "Forward %",
                 "Box Entry %",
                 "Win SP %",
+                "Finishing %",
             ],
             var_name="Metric",
             value_name="Percentage",
@@ -1630,6 +1709,9 @@ def render_player_comparison(
 
                 "Win SP %":
                     "Win Set Play",
+
+                "Finishing %":
+                    "Finishing",
             }
         )
     )
@@ -1677,6 +1759,15 @@ def render_player_comparison(
             )
         ] = row[
             "Win SP"
+        ]
+
+        display_lookup[
+            (
+                category,
+                "Finishing",
+            )
+        ] = row[
+            "Finishing"
         ]
 
     chart_long[
@@ -1772,6 +1863,11 @@ def render_player_comparison(
                     "Win Set Play",
                     "Win SP",
                 ),
+                (
+                    "Finishing %",
+                    "Finishing",
+                    "Finishing",
+                ),
             ],
             xaxis_title="Taker",
         )
@@ -1797,6 +1893,7 @@ def render_player_comparison(
             "Forward",
             "Box Entry",
             "Win SP",
+            "Finishing",
             "Switch Play",
         ]
     ].copy()
@@ -1881,6 +1978,7 @@ def render_zone_effectiveness(
             "Fast",
             "Box Entry",
             "Win SP",
+            "Finishing",
             "Switch Play",
             "Cross / Decoy Runs",
         ]
@@ -2067,8 +2165,8 @@ def render_offensive_throw_in_analysis(
             ),
         )
 
-    col9, col10 = (
-        st.columns(2)
+    col9, col10, col11 = (
+        st.columns(3)
     )
 
     with col9:
@@ -2095,6 +2193,15 @@ def render_offensive_throw_in_analysis(
             ),
         )
 
+    with col11:
+        st.metric(
+            "Finishing",
+            format_rate(
+                kpis["finishing"],
+                total,
+            ),
+        )
+
     if (
         retention_denominator
         < total
@@ -2117,6 +2224,7 @@ def render_offensive_throw_in_analysis(
                 {"label": "Forward Retention", "value": format_rate(kpis["forward_kept"], forward_retention_denominator)},
                 {"label": "Box Entry Rate", "value": format_rate(kpis["box_entry"], total)},
                 {"label": "Set Play Won", "value": format_rate(kpis["win_set_play"], total)},
+                {"label": "Finishing", "value": format_rate(kpis["finishing"], total)},
                 {"label": "Most Common Zone", "value": kpis["most_common_zone"]},
                 {"label": "Most Common Taker", "value": kpis["most_common_taker"]},
                 {"label": "Most Common Length", "value": kpis["most_common_length"]},
@@ -2597,9 +2705,10 @@ def render_defensive_effectiveness_chart(
     ]
 
     defensive_grayscale = {
-        "Win Possession": "#404040",
-        "Box Entry Opp": "#A0A0A0",
-        "Win Set Play Opp": "#FFFFFF",
+        "Win Possession": "#2F2F2F",
+        "Box Entry Opp": "#8A8A8A",
+        "Win Set Play Opp": "#B8B8B8",
+        "Finishing Opp": "#F2F2F2",
     }
 
     fig = px.bar(
@@ -2775,7 +2884,7 @@ def render_defensive_retention_by_zone(
         x=df["Category"],
         y=df["Win Possession %"],
         name="Win Possession",
-        marker_color="#404040",
+        marker_color="#2F2F2F",
         text=df["Win Possession"],
         textposition="inside",
     )
